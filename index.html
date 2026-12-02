@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MARCLAB Cracktro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 1988 cracktro, loud and proud
+   IDEA: a demo running on a CRT monitor in a dark room
+   PICTURE: full-screen 640x400 canvas: stars, copper bars, wobbling logo, sine scroller
+   COLOUR and TYPE: pure black, rainbow copper, Press Start 2P
+   LAYOUT: one centered 16:10 screen, letterboxed, CRT glass overlay */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Press Start 2P",monospace;color:#fff}
+#wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:18px;overflow:hidden;
+  box-shadow:0 0 60px rgba(80,140,255,.25),0 0 0 2px #111}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#crt{position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.28) 3px),
+  radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.65) 100%);
+  box-shadow:inset 0 0 80px rgba(0,0,0,.9)}
+#start{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:rgba(0,0,0,.72);cursor:pointer;z-index:2}
+#start b{display:block;font-size:clamp(14px,2.4vw,22px);font-weight:400;color:#7fe9ff;text-shadow:0 0 12px #1a3aff;margin-bottom:22px}
+#start span{font-size:clamp(9px,1.3vw,12px);animation:blink 1s steps(2) infinite;color:#ffe066}
+#start small{display:block;margin-top:26px;font-size:clamp(8px,1vw,10px);color:#888;line-height:2}
+@keyframes blink{50%{opacity:0}}
+#hud{position:fixed;right:12px;bottom:12px;display:flex;gap:8px;z-index:3}
+#hud button{font:10px "Press Start 2P",monospace;color:#7fe9ff;background:rgba(10,15,40,.8);border:1px solid #2a3a8a;
+  padding:10px 12px;min-height:44px;border-radius:6px;cursor:pointer}
+#hud button:focus-visible{outline:2px solid #ffe066}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="640" height="400"></canvas>
+  <div id="crt"></div>
+  <div id="start"><div><b>MARCLAB PRESENTS</b><span>KLICKEN ODER SPACE ZUM STARTEN</span>
+  <small>M = MUSIK AN/AUS &nbsp; F = VOLLBILD</small></div></div>
+</div>
+<div id="hud"><button id="bm">MUSIK: AN</button><button id="bf">VOLLBILD</button></div>
+<script>
+{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=640,H=400;
+const wrap=document.getElementById('wrap'),startEl=document.getElementById('start');
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H)*0.96;wrap.style.width=W*s+'px';wrap.style.height=H*s+'px'}
+addEventListener('resize',fit);fit();
+
+/* ---------- Grafik ---------- */
+const stars=Array.from({length:220},()=>({x:Math.random()*2-1,y:Math.random()*2-1,z:Math.random()}));
+const logo=document.createElement('canvas');logo.width=W;logo.height=100;
+function buildLogo(){
+  const g=logo.getContext('2d');g.clearRect(0,0,W,100);
+  g.font='52px "Press Start 2P"';g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle='#000';g.fillText('MARCLAB',326,58);
+  const gr=g.createLinearGradient(0,24,0,78);
+  gr.addColorStop(0,'#ffffff');gr.addColorStop(.42,'#7fe9ff');gr.addColorStop(.5,'#1a3aff');
+  gr.addColorStop(.72,'#ff3fd0');gr.addColorStop(1,'#ffe066');
+  g.fillStyle=gr;g.fillText('MARCLAB',320,52);
+  g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.55)';g.strokeText('MARCLAB',320,52);
+}
+document.fonts.load('52px "Press Start 2P"').then(buildLogo,buildLogo);buildLogo();
+
+const TEXT='          *** MARCLAB PRESENTS ***   EIN CRACKTRO FUER ALLE, DIE NOCH WISSEN, WIE EINE 1541 RATTERT ...   '+
+'KNISTERNDE CRT-MONITORE, DER DEGAUSS-BOING, C64 UND C128, AMIGA 2000 MIT AT-KARTE UND SAGENHAFTEN 20 MB HARDDISK ...   '+
+'DISKETTENBOXEN BIS UNTER DIE DECKE UND LAUFSCHRIFTEN WIE DIESE HIER ...   '+
+'SPECIAL MENTION: DER SEK-LEHRER MIT DEM KORG M1 UND DEM SOUND -UNIVERSE- ZUM TRAEUMEN ...   '+
+'GREETINGS TO ALL OUR FRIENDS:  ALLE C64-FREAKS DER 80ER ... DIE SID-KOMPONISTEN ... DIE AMIGA-SZENE ... '+
+'ALLE DIE NIE MIT DEM JOYSTICK-WACKELN AUFGEHOERT HABEN ...   '+
+'CODE + MUSIK: MARC UND CLAUDE, 2026 ... DAMALS KOPIERT, HEUTE NACHPROGRAMMIERT ...   PRESS M FOR MUSIC ...   '+
+'TEXT RESTARTS ...          ';
+const CW=20;let scrollX=W;
+
+let t=0,last=performance.now(),flash=0;
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
+  if(audio.on&&ac){const ph=((ac.currentTime-audio.t0)/(S*4))%1;flash=ph<0?0:Math.max(0,1-ph*3)}else flash*=.9;
+  ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle=`rgb(${flash*10|0},${flash*14|0},${flash*40|0})`;ctx.fillRect(0,0,W,H);
+
+  // Sterne
+  for(const s of stars){
+    s.z-=dt*.28;if(s.z<=.02){s.z=1;s.x=Math.random()*2-1;s.y=Math.random()*2-1}
+    const sx=320+s.x/s.z*220,sy=200+s.y/s.z*160;if(sx<0||sx>W||sy<0||sy>H)continue;
+    const b=(1-s.z),sz=b*2.6+.4;ctx.fillStyle=`rgba(200,220,255,${b})`;ctx.fillRect(sx,sy,sz,sz);
+  }
+
+  // Copper-Bars
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<8;i++){
+    const y=200+Math.sin(t*1.3+i*.42)*120,h=18,hue=(i*45+t*40)%360;
+    const g=ctx.createLinearGradient(0,y-h/2,0,y+h/2);
+    g.addColorStop(0,`hsla(${hue},100%,20%,0)`);g.addColorStop(.5,`hsla(${hue},100%,${60+flash*15}%,.9)`);g.addColorStop(1,`hsla(${hue},100%,20%,0)`);
+    ctx.fillStyle=g;ctx.fillRect(0,y-h/2,W,h);
+  }
+  ctx.globalCompositeOperation='source-over';
+
+  // Rahmenlinien oben/unten
+  for(let x=0;x<W;x+=8){ctx.fillStyle=`hsl(${(x+t*200)%360},100%,55%)`;ctx.fillRect(x,0,8,3);ctx.fillRect(W-x-8,H-3,8,3)}
+
+  // Wackel-Logo
+  const ly=30+Math.sin(t*1.1)*10,amp=9+flash*7;
+  for(let y=0;y<100;y++){const dx=Math.sin(y*.09+t*3.2)*amp;ctx.drawImage(logo,0,y,W,1,dx,ly+y,W,1)}
+  ctx.font='10px "Press Start 2P"';ctx.textAlign='center';
+  ctx.fillStyle=`hsl(${(t*90)%360},90%,70%)`;ctx.fillText('- CRACKTRO 2026 -  1 OF 1 DISKS',320,ly+104);
+
+  // Sinus-Scroller + Spiegelung
+  scrollX-=dt*130;if(scrollX<-TEXT.length*CW)scrollX=W;
+  ctx.font='20px "Press Start 2P"';ctx.textAlign='left';ctx.textBaseline='middle';
+  const first=Math.max(0,Math.floor(-scrollX/CW)-1);
+  for(let i=first;i<TEXT.length;i++){
+    const cx=scrollX+i*CW;if(cx>W)break;const ch=TEXT[i];if(ch===' ')continue;
+    const y=318+Math.sin(cx*.024+t*3)*20,col=`hsl(${(cx*.6+t*120)%360},100%,62%)`;
+    ctx.fillStyle='#000';ctx.fillText(ch,cx+2,y+2);ctx.fillStyle=col;ctx.fillText(ch,cx,y);
+    ctx.save();ctx.globalAlpha=.22;ctx.translate(0,2*370);ctx.scale(1,-1);
+    ctx.fillText(ch,cx+Math.sin(t*6+i)*1.5,y+(y-318)*.2+12);ctx.restore();
+  }
+  ctx.fillStyle='rgba(127,233,255,.35)';ctx.fillRect(0,368,W,1);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- Musik (WebAudio, SID-Stil, eigene Komposition) ---------- */
+let ac=null,master,delayIn,noiseBuf;const audio={on:true,t0:0,step:0,loop:0,next:0};
+const BPM=125,S=60/BPM/4;
+const mtof=m=>440*2**((m-69)/12);
+const CH=[{b:45,n:[57,60,64]},{b:41,n:[57,60,65]},{b:48,n:[60,64,67]},{b:43,n:[55,59,62]}];
+const MEL=[[0,76,3],[3,74,1],[4,72,2],[6,69,2],[8,72,4],[12,76,4],
+ [16,77,3],[19,76,1],[20,74,2],[22,72,2],[24,69,6],[30,72,2],
+ [32,79,3],[35,76,1],[36,72,4],[40,74,2],[42,76,2],[44,79,4],
+ [48,83,3],[51,81,1],[52,79,4],[56,74,4],[60,71,4]];
+const BASS=[0,3,6,8,10,11,14];
+
+function voice(type,f,t,d,vol,pan,send,vib){
+  const o=ac.createOscillator(),g=ac.createGain(),p=ac.createStereoPanner();
+  o.type=type;o.frequency.setValueAtTime(f,t);p.pan.value=pan;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.006);
+  g.gain.setTargetAtTime(vol*.6,t+.02,.08);g.gain.linearRampToValueAtTime(0,t+d);
+  o.connect(g).connect(p).connect(master);if(send)p.connect(delayIn);
+  if(vib){const l=ac.createOscillator(),lg=ac.createGain();l.frequency.value=6;lg.gain.setValueAtTime(0,t);
+    lg.gain.linearRampToValueAtTime(18,t+.25);l.connect(lg).connect(o.detune);l.start(t);l.stop(t+d+.05)}
+  o.start(t);o.stop(t+d+.05);return o;
+}
+function noise(t,d,vol,ftype,freq,pan){
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),p=ac.createStereoPanner();
+  s.buffer=noiseBuf;f.type=ftype;f.frequency.value=freq;p.pan.value=pan;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  s.connect(f).connect(g).connect(p).connect(master);s.start(t);s.stop(t+d+.02);
+}
+function kick(t){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);
+  o.frequency.exponentialRampToValueAtTime(40,t+.12);g.gain.setValueAtTime(.7,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);
+  o.connect(g).connect(master);o.start(t);o.stop(t+.22)}
+
+function play(st,t){
+  const c=CH[st>>4],i=st%16;
+  if(BASS.includes(i))voice('square',mtof(c.b+(i===6||i===14?12:0)),t,S*.85,.11,0,false);
+  const a=voice('square',mtof(c.n[0]+12),t,S*.95,.035,-.45,true);
+  for(let k=0;k<3;k++)a.frequency.setValueAtTime(mtof(c.n[(i+k)%3]+12),t+k*S/3);
+  if(audio.loop>0){const m=MEL.find(x=>x[0]===st);if(m)voice('sawtooth',mtof(m[1]),t,m[2]*S*.95,.06,.3,true,true)}
+  if(i%4===0)kick(t);
+  if(audio.loop>0&&(i===4||i===12))noise(t,.16,.35,'bandpass',1800,0);
+  if(i%2===1)noise(t,.04,.12,'highpass',7000,.35);
+}
+function sched(){
+  while(audio.next<ac.currentTime+.12){
+    play(audio.step,audio.next);audio.next+=S;
+    if(++audio.step===64){audio.step=0;audio.loop++}
+  }
+}
+function startAudio(){
+  if(ac)return;
+  try{
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    const comp=ac.createDynamicsCompressor();master=ac.createGain();master.gain.value=audio.on?.55:0;
+    master.connect(comp).connect(ac.destination);
+    // Stereo-Echo (Ping-Pong)
+    delayIn=ac.createGain();delayIn.gain.value=.5;
+    const dl=ac.createDelay(),dr=ac.createDelay(),fb=ac.createGain(),mg=ac.createChannelMerger(2);
+    dl.delayTime.value=S*3;dr.delayTime.value=S*3;fb.gain.value=.38;
+    delayIn.connect(dl);dl.connect(dr);dr.connect(fb).connect(dl);
+    dl.connect(mg,0,0);dr.connect(mg,0,1);mg.connect(master);
+    noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
+    const d=noiseBuf.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=Math.random()*2-1;
+    audio.next=audio.t0=ac.currentTime+.1;setInterval(sched,25);
+  }catch(e){ac=null}
+}
+function setMusic(on){audio.on=on;document.getElementById('bm').textContent='MUSIK: '+(on?'AN':'AUS');
+  if(master)master.gain.setTargetAtTime(on?.55:0,ac.currentTime,.05)}
+function fs(){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}
+function go(){startEl.style.display='none';startAudio();if(ac&&ac.state==='suspended')ac.resume()}
+startEl.addEventListener('click',go);
+document.getElementById('bm').addEventListener('click',()=>{go();setMusic(!audio.on)});
+document.getElementById('bf').addEventListener('click',fs);
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();go()}
+  else if(e.key==='m'||e.key==='M'){go();setMusic(!audio.on)}
+  else if(e.key==='f'||e.key==='F')fs();
+});
+}
+</script>
+</body>
+</html>
