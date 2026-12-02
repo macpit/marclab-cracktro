@@ -8,9 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 1988 cracktro, loud and proud
-   IDEA: a demo running on a CRT monitor in a dark room
-   PICTURE: full-screen 640x400 canvas: stars, copper bars, wobbling logo, sine scroller
-   COLOUR and TYPE: pure black, rainbow copper, Press Start 2P
+   IDEA: a demo running on a CRT monitor in a dark room, booted from a 1541
+   PICTURE: 640x400 canvas: loader, stars, copper bars, wobbling logo, vector cube, sine scroller, checkerboard floor
+   COLOUR and TYPE: pure black, rainbow copper, neon floor, Press Start 2P
    LAYOUT: one centered 16:10 screen, letterboxed, CRT glass overlay */
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -43,12 +43,12 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 <div id="hud"><button id="bm">MUSIK: AN</button><button id="bf">VOLLBILD</button></div>
 <script>
 {
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=640,H=400;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=640,H=400,HOR=268;
 const wrap=document.getElementById('wrap'),startEl=document.getElementById('start');
 function fit(){const s=Math.min(innerWidth/W,innerHeight/H)*0.96;wrap.style.width=W*s+'px';wrap.style.height=H*s+'px'}
 addEventListener('resize',fit);fit();
 
-/* ---------- Grafik ---------- */
+/* ---------- Grafik-Bausteine ---------- */
 const stars=Array.from({length:220},()=>({x:Math.random()*2-1,y:Math.random()*2-1,z:Math.random()}));
 const logo=document.createElement('canvas');logo.width=W;logo.height=100;
 function buildLogo(){
@@ -63,7 +63,8 @@ function buildLogo(){
 }
 document.fonts.load('52px "Press Start 2P"').then(buildLogo,buildLogo);buildLogo();
 
-const TEXT='          *** MARCLAB PRESENTS ***   EIN CRACKTRO FUER ALLE, DIE NOCH WISSEN, WIE EINE 1541 RATTERT ...   '+
+const TEXT='          *** MARCLAB PRESENTS: CRACKTRO V2 ***   JETZT MIT SCHACHBRETT-BODEN, VEKTOR-WUERFEL UND ECHTEM LADEBILDSCHIRM ...   '+
+'EIN CRACKTRO FUER ALLE, DIE NOCH WISSEN, WIE EINE 1541 RATTERT ...   '+
 'KNISTERNDE CRT-MONITORE, DER DEGAUSS-BOING, C64 UND C128, AMIGA 2000 MIT AT-KARTE UND SAGENHAFTEN 20 MB HARDDISK ...   '+
 'DISKETTENBOXEN BIS UNTER DIE DECKE UND LAUFSCHRIFTEN WIE DIESE HIER ...   '+
 'SPECIAL MENTION: DER SEK-LEHRER MIT DEM KORG M1 UND DEM SOUND -UNIVERSE- ZUM TRAEUMEN ...   '+
@@ -73,9 +74,76 @@ const TEXT='          *** MARCLAB PRESENTS ***   EIN CRACKTRO FUER ALLE, DIE NOC
 'TEXT RESTARTS ...          ';
 const CW=20;let scrollX=W;
 
-let t=0,last=performance.now(),flash=0;
+// Schachbrett-Boden
+const FH=H-HOR,floorImg=ctx.createImageData(W,FH),fd=floorImg.data;
+function drawFloor(t,flash){
+  const zoff=t*3.2,sway=Math.sin(t*.55)*2.5;
+  for(let y=0;y<FH;y++){
+    const z=46/(y+1.5),rz=z+zoff,zi=Math.floor(rz)&1,fog=Math.min(1,(y+1)/FH*1.6),k=z/38;
+    let p=y*W*4;
+    for(let x=0;x<W;x++,p+=4){
+      const u=(x-320)*k+sway;
+      if(((Math.floor(u)&1)^zi)){fd[p]=(255*fog)|0;fd[p+1]=(40+flash*80)*fog|0;fd[p+2]=(200+flash*55)*fog|0}
+      else{fd[p]=20*fog|0;fd[p+1]=12*fog|0;fd[p+2]=70*fog|0}
+      fd[p+3]=255;
+    }
+  }
+  ctx.putImageData(floorImg,0,HOR);
+  const g=ctx.createLinearGradient(0,HOR-6,0,HOR+6);
+  g.addColorStop(0,'rgba(127,233,255,0)');g.addColorStop(.5,'rgba(127,233,255,.9)');g.addColorStop(1,'rgba(127,233,255,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,HOR-6,W,12);
+}
+
+// Vektor-Würfel
+const V=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+const F=[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[4,5,1,0],[3,2,6,7]];
+const HUE=[195,285,320,175,45,0],L=(()=>{const v=[-.45,-.6,-.65],n=Math.hypot(...v);return v.map(a=>a/n)})();
+function drawCube(t,flash){
+  const ax=t*.9,ay=t*1.3,az=t*.5,cx=320+Math.sin(t*.7)*200,cy=176+Math.sin(t*1.4)*8,sc=118*(1+flash*.12);
+  const sa=Math.sin(ax),ca=Math.cos(ax),sb=Math.sin(ay),cb=Math.cos(ay),sg=Math.sin(az),cg=Math.cos(az);
+  const R=V.map(([x,y,z])=>{
+    let y1=y*ca-z*sa,z1=y*sa+z*ca;let x2=x*cb+z1*sb,z2=-x*sb+z1*cb;
+    return [x2*cg-y1*sg,x2*sg+y1*cg,z2];
+  });
+  const P=R.map(([x,y,z])=>{const d=z+4.2;return [cx+x/d*sc,cy+y/d*sc]});
+  // Schatten auf dem Boden
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(cx,HOR+18,46,7,0,0,Math.PI*2);ctx.fill();
+  F.forEach((f,i)=>{
+    const [a,b,c]=f.map(k=>P[k]);
+    if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<=0)return;
+    const [A,B,C]=f.map(k=>R[k]),u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],v=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];
+    let n=[-(u[1]*v[2]-u[2]*v[1]),-(u[2]*v[0]-u[0]*v[2]),-(u[0]*v[1]-u[1]*v[0])];const nl=Math.hypot(...n);
+    const lit=Math.max(0,(n[0]*L[0]+n[1]*L[1]+n[2]*L[2])/nl);
+    ctx.beginPath();f.forEach((k,j)=>j?ctx.lineTo(...P[k]):ctx.moveTo(...P[k]));ctx.closePath();
+    const g=ctx.createLinearGradient(a[0],a[1],c[0],c[1]);
+    g.addColorStop(0,`hsl(${HUE[i]},90%,${18+lit*55}%)`);g.addColorStop(1,`hsl(${HUE[i]},90%,${10+lit*40}%)`);
+    ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=`rgba(255,255,255,${.25+lit*.5})`;ctx.lineWidth=1;ctx.stroke();
+  });
+}
+
+// C64-Ladebildschirm
+const C64=['#000','#fff','#880000','#aaffee','#cc44cc','#00cc55','#0000aa','#eeee77','#dd8855','#664400','#ff7777','#333','#777','#aaff66','#0088ff','#bbb'];
+const LOADT=3.4;
+function drawLoader(e){
+  const loading=e>1.0&&e<3.0;
+  if(loading){let y=0;while(y<H){const h=2+Math.random()*10|0;ctx.fillStyle=C64[Math.random()*16|0];ctx.fillRect(0,y,W,h);y+=h}}
+  else{ctx.fillStyle='#6c5eb5';ctx.fillRect(0,0,W,H)}
+  ctx.fillStyle='#352879';ctx.fillRect(48,40,W-96,H-80);
+  ctx.font='10px "Press Start 2P"';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#a59fe6';
+  const typed='LOAD"CRACKTRO",8,1'.slice(0,Math.max(0,Math.floor((e-.15)*40)));
+  const lines=['    **** MARCLAB BASIC V2 ****',' 64K RAM SYSTEM  38911 BASIC BYTES FREE','','READY.',typed];
+  if(e>.7)lines.push('','SEARCHING FOR CRACKTRO');
+  if(e>1.0)lines.push('LOADING');
+  if(e>3.0)lines.push('READY.','RUN');
+  lines.forEach((l,i)=>ctx.fillText(l,60,56+i*14));
+  if(Math.floor(e*3)%2===0){ctx.fillRect(60+(lines[lines.length-1].length)*10,56+(lines.length-1)*14+12,10,10)}
+}
+
+let t=0,last=performance.now(),flash=0,booted=false,bootT=0;
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
+  const e=t-bootT;
+  if(booted&&e<LOADT){drawLoader(e);requestAnimationFrame(frame);return}
   if(audio.on&&ac){const ph=((ac.currentTime-audio.t0)/(S*4))%1;flash=ph<0?0:Math.max(0,1-ph*3)}else flash*=.9;
   ctx.globalCompositeOperation='source-over';
   ctx.fillStyle=`rgb(${flash*10|0},${flash*14|0},${flash*40|0})`;ctx.fillRect(0,0,W,H);
@@ -83,14 +151,16 @@ function frame(now){
   // Sterne
   for(const s of stars){
     s.z-=dt*.28;if(s.z<=.02){s.z=1;s.x=Math.random()*2-1;s.y=Math.random()*2-1}
-    const sx=320+s.x/s.z*220,sy=200+s.y/s.z*160;if(sx<0||sx>W||sy<0||sy>H)continue;
+    const sx=320+s.x/s.z*220,sy=170+s.y/s.z*160;if(sx<0||sx>W||sy<0||sy>HOR)continue;
     const b=(1-s.z),sz=b*2.6+.4;ctx.fillStyle=`rgba(200,220,255,${b})`;ctx.fillRect(sx,sy,sz,sz);
   }
+
+  drawFloor(t,flash);
 
   // Copper-Bars
   ctx.globalCompositeOperation='lighter';
   for(let i=0;i<8;i++){
-    const y=200+Math.sin(t*1.3+i*.42)*120,h=18,hue=(i*45+t*40)%360;
+    const y=165+Math.sin(t*1.3+i*.42)*90,h=18,hue=(i*45+t*40)%360;
     const g=ctx.createLinearGradient(0,y-h/2,0,y+h/2);
     g.addColorStop(0,`hsla(${hue},100%,20%,0)`);g.addColorStop(.5,`hsla(${hue},100%,${60+flash*15}%,.9)`);g.addColorStop(1,`hsla(${hue},100%,20%,0)`);
     ctx.fillStyle=g;ctx.fillRect(0,y-h/2,W,h);
@@ -101,23 +171,22 @@ function frame(now){
   for(let x=0;x<W;x+=8){ctx.fillStyle=`hsl(${(x+t*200)%360},100%,55%)`;ctx.fillRect(x,0,8,3);ctx.fillRect(W-x-8,H-3,8,3)}
 
   // Wackel-Logo
-  const ly=30+Math.sin(t*1.1)*10,amp=9+flash*7;
+  const ly=16+Math.sin(t*1.1)*6,amp=9+flash*7;
   for(let y=0;y<100;y++){const dx=Math.sin(y*.09+t*3.2)*amp;ctx.drawImage(logo,0,y,W,1,dx,ly+y,W,1)}
-  ctx.font='10px "Press Start 2P"';ctx.textAlign='center';
-  ctx.fillStyle=`hsl(${(t*90)%360},90%,70%)`;ctx.fillText('- CRACKTRO 2026 -  1 OF 1 DISKS',320,ly+104);
+  ctx.font='10px "Press Start 2P"';ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  ctx.fillStyle=`hsl(${(t*90)%360},90%,70%)`;ctx.fillText('- CRACKTRO V2 2026 -  1 OF 1 DISKS',320,ly+104);
 
-  // Sinus-Scroller + Spiegelung
+  drawCube(t,flash);
+
+  // Sinus-Scroller
   scrollX-=dt*130;if(scrollX<-TEXT.length*CW)scrollX=W;
   ctx.font='20px "Press Start 2P"';ctx.textAlign='left';ctx.textBaseline='middle';
   const first=Math.max(0,Math.floor(-scrollX/CW)-1);
   for(let i=first;i<TEXT.length;i++){
     const cx=scrollX+i*CW;if(cx>W)break;const ch=TEXT[i];if(ch===' ')continue;
-    const y=318+Math.sin(cx*.024+t*3)*20,col=`hsl(${(cx*.6+t*120)%360},100%,62%)`;
-    ctx.fillStyle='#000';ctx.fillText(ch,cx+2,y+2);ctx.fillStyle=col;ctx.fillText(ch,cx,y);
-    ctx.save();ctx.globalAlpha=.22;ctx.translate(0,2*370);ctx.scale(1,-1);
-    ctx.fillText(ch,cx+Math.sin(t*6+i)*1.5,y+(y-318)*.2+12);ctx.restore();
+    const y=240+Math.sin(cx*.024+t*3)*12;
+    ctx.fillStyle='#000';ctx.fillText(ch,cx+2,y+2);ctx.fillStyle=`hsl(${(cx*.6+t*120)%360},100%,62%)`;ctx.fillText(ch,cx,y);
   }
-  ctx.fillStyle='rgba(127,233,255,.35)';ctx.fillRect(0,368,W,1);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -145,7 +214,7 @@ function voice(type,f,t,d,vol,pan,send,vib){
 }
 function noise(t,d,vol,ftype,freq,pan){
   const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),p=ac.createStereoPanner();
-  s.buffer=noiseBuf;f.type=ftype;f.frequency.value=freq;p.pan.value=pan;
+  s.buffer=noiseBuf;s.loop=true;f.type=ftype;f.frequency.value=freq;p.pan.value=pan;
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
   s.connect(f).connect(g).connect(p).connect(master);s.start(t);s.stop(t+d+.02);
 }
@@ -175,7 +244,6 @@ function startAudio(){
     ac=new (window.AudioContext||window.webkitAudioContext)();
     const comp=ac.createDynamicsCompressor();master=ac.createGain();master.gain.value=audio.on?.55:0;
     master.connect(comp).connect(ac.destination);
-    // Stereo-Echo (Ping-Pong)
     delayIn=ac.createGain();delayIn.gain.value=.5;
     const dl=ac.createDelay(),dr=ac.createDelay(),fb=ac.createGain(),mg=ac.createChannelMerger(2);
     dl.delayTime.value=S*3;dr.delayTime.value=S*3;fb.gain.value=.38;
@@ -183,13 +251,19 @@ function startAudio(){
     dl.connect(mg,0,0);dr.connect(mg,0,1);mg.connect(master);
     noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=Math.random()*2-1;
-    audio.next=audio.t0=ac.currentTime+.1;setInterval(sched,25);
+    const now=ac.currentTime;
+    // Datasette-/Floppy-Rauschen waehrend des Ladens
+    noise(now+1.0,2.0,.05,'bandpass',2600,0);
+    audio.next=audio.t0=now+LOADT;setInterval(sched,25);
   }catch(e){ac=null}
 }
 function setMusic(on){audio.on=on;document.getElementById('bm').textContent='MUSIK: '+(on?'AN':'AUS');
   if(master)master.gain.setTargetAtTime(on?.55:0,ac.currentTime,.05)}
 function fs(){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}
-function go(){startEl.style.display='none';startAudio();if(ac&&ac.state==='suspended')ac.resume()}
+function go(){
+  if(!booted){booted=true;bootT=t;startEl.style.display='none';startAudio()}
+  if(ac&&ac.state==='suspended')ac.resume();
+}
 startEl.addEventListener('click',go);
 document.getElementById('bm').addEventListener('click',()=>{go();setMusic(!audio.on)});
 document.getElementById('bf').addEventListener('click',fs);

@@ -6,6 +6,9 @@ Ein Cracktro im Stil der C64- und Amiga-Szene der 80er, das direkt im Browser l√
 
 ## Was drin ist
 
+- **V2:** C64-Ladebildschirm mit flackernden Rahmenstreifen (`LOAD"CRACKTRO",8,1`)
+- **V2:** 3D-Schachbrettboden mit Neon-Look und Horizont-Glow
+- **V2:** Rotierender, schattierter Vektor-W√ºrfel mit Backface-Culling
 - Wackelndes MARCLAB-Logo (zeilenweiser Sinus-Versatz)
 - Copper-/Raster-Bars, die im Takt pulsieren
 - 3D-Sternenfeld
